@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"portkiller/internal/scanner"
+	"portkiller/internal/domain"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -66,16 +66,16 @@ var (
 )
 
 // TypeBadge returns a styled badge for a process type
-func TypeBadge(pt scanner.ProcessType) string {
+func TypeBadge(pt domain.ProcessType) string {
 	var color lipgloss.Color
 	switch pt {
-	case scanner.ProcessTypeWeb:
+	case domain.ProcessTypeWeb:
 		color = colorWeb
-	case scanner.ProcessTypeDatabase:
+	case domain.ProcessTypeDatabase:
 		color = colorDB
-	case scanner.ProcessTypeDev:
+	case domain.ProcessTypeDev:
 		color = colorDev
-	case scanner.ProcessTypeSystem:
+	case domain.ProcessTypeSystem:
 		color = colorSystem
 	default:
 		color = colorMuted

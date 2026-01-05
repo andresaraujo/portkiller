@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"portkiller/internal/scanner"
+	"portkiller/internal/domain"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -231,7 +231,7 @@ func (m Model) renderTreeView() string {
 	return b.String()
 }
 
-func (m Model) renderRow(p scanner.PortInfo, idx int, cols columnWidths) string {
+func (m Model) renderRow(p domain.PortInfo, idx int, cols columnWidths) string {
 	fav := " "
 	if m.favorites[p.Port] {
 		fav = "★"

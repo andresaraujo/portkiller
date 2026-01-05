@@ -1,10 +1,9 @@
 package classifier
 
 import (
-	"regexp"
 	"strings"
 
-	"portkiller/internal/scanner"
+	"portkiller/internal/domain"
 )
 
 var (
@@ -43,41 +42,38 @@ var (
 )
 
 // Classify determines the ProcessType for a given process name
-func Classify(name string) scanner.ProcessType {
+func Classify(name string) domain.ProcessType {
 	lower := strings.ToLower(name)
 
 	if matchesAny(lower, webPatterns) {
-		return scanner.ProcessTypeWeb
+		return domain.ProcessTypeWeb
 	}
 	if matchesAny(lower, dbPatterns) {
-		return scanner.ProcessTypeDatabase
+		return domain.ProcessTypeDatabase
 	}
 	if matchesAny(lower, devPatterns) {
-		return scanner.ProcessTypeDev
+		return domain.ProcessTypeDev
 	}
 	if matchesAny(lower, sysPatterns) {
-		return scanner.ProcessTypeSystem
+		return domain.ProcessTypeSystem
 	}
 
-	return scanner.ProcessTypeOther
+	return domain.ProcessTypeOther
 }
 
 // ClassifyPorts classifies all ports in a slice
-func ClassifyPorts(ports []scanner.PortInfo) {
+func ClassifyPorts(ports []domain.PortInfo) {
 	for i := range ports {
 		ports[i].ProcessType = Classify(ports[i].ProcessName)
 	}
 }
 
+// matchesAny checks if name contains any of the patterns as a substring.
+// This is sufficient for process name matching - the previous regex word
+// boundary check was redundant since strings.Contains already matched first.
 func matchesAny(name string, patterns []string) bool {
 	for _, pattern := range patterns {
-		// Check if pattern appears as word or substring
 		if strings.Contains(name, pattern) {
-			return true
-		}
-		// Also try regex word boundary match
-		re := regexp.MustCompile(`\b` + regexp.QuoteMeta(pattern) + `\b`)
-		if re.MatchString(name) {
 			return true
 		}
 	}

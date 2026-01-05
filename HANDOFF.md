@@ -17,11 +17,13 @@ Interactive TUI for viewing and killing processes on TCP ports (macOS). Built wi
 
 ```
 portkiller/
-├── cmd/portkiller/main.go     # Entry point, cobra setup
+├── cmd/portkiller/main.go     # Entry point, cobra setup, config loading
 ├── internal/
+│   ├── domain/
+│   │   └── types.go           # Core types: PortInfo, ProcessType enum
 │   ├── scanner/
 │   │   ├── scanner.go         # lsof wrapper, GetFullCommand()
-│   │   └── types.go           # PortInfo, ProcessType enum
+│   │   └── types.go           # Re-exports domain types for compatibility
 │   ├── classifier/
 │   │   └── classifier.go      # Process type detection (Web/DB/Dev/Sys)
 │   ├── manager/
@@ -49,12 +51,17 @@ portkiller/
 | Kill | x | With y/n confirmation |
 | Force kill | X | SIGKILL immediately |
 | Details | Enter | Shows full command (useful for Electron apps) |
-| Refresh | r | Manual refresh (auto every 2s) |
+| Refresh | r | Manual refresh (auto based on config) |
 | Favorite | f | Pins port to top (★) |
 | Tree view | t | Group by PID |
 | Quit | q, ctrl+c | |
 
 ## Architecture Notes
+
+### Domain Types (`internal/domain/`)
+- `PortInfo` - Core struct for port/process info
+- `ProcessType` - Enum: Web, Database, Dev, System, Other
+- Imported by all other packages to avoid circular dependencies
 
 ### Scanner (`internal/scanner/`)
 - Uses `lsof -iTCP -sTCP:LISTEN -P -n +c 0`
@@ -63,7 +70,7 @@ portkiller/
 - `GetFullCommand(pid)` uses `ps -p PID -o args=`
 
 ### Classifier (`internal/classifier/`)
-- Pattern matching on process name (case-insensitive)
+- Pattern matching on process name (case-insensitive substring match)
 - Categories: Web, DB, Dev, System, Other
 - Easy to extend - just add to pattern slices
 
@@ -71,20 +78,44 @@ portkiller/
 - Responsive: 3 column layouts (compact/medium/wide)
 - State: ports, filtered, cursor, searchMode, confirmKill, showDetail, viewMode
 - Messages: tickMsg (auto-refresh), scanResultMsg, tea.KeyMsg, tea.WindowSizeMsg
+- Accepts `config.Config` to initialize favorites, view mode, and refresh interval
 
 ### Config (`internal/config/`)
 - Path: `~/.config/portkiller/config.yaml`
 - Schema: refresh_interval, favorites, watched_ports, ui theme/default_view
-- **Note**: Config loading not wired into UI yet
+- Loaded at startup and passed to UI model
 
 ## Data Flow
 
 ```
+main.go: config.Load() → ui.NewModel(cfg)
+                              ↓
 lsof → scanner.ScanPorts() → classifier.ClassifyPorts() → model.ports
                                                               ↓
                                                         model.applyFilter()
                                                               ↓
                                                         model.filtered → view
+```
+
+## Config Integration
+
+The config system is now wired into the UI:
+
+| Config Field | Effect |
+|--------------|--------|
+| `refresh_interval` | Controls auto-refresh rate (seconds) |
+| `favorites` | Pre-loaded into favorites map on startup |
+| `ui.default_view` | Sets initial view mode ("flat" or "tree") |
+
+Example `~/.config/portkiller/config.yaml`:
+```yaml
+refresh_interval: 5
+favorites:
+  - 3000
+  - 8080
+ui:
+  theme: dark
+  default_view: flat
 ```
 
 ## Potential Future Features
@@ -96,7 +127,7 @@ From `technical-design.md`:
 - [ ] Linux support (abstract scanner interface)
 
 Other ideas:
-- [ ] Wire config into UI (persist favorites, theme, refresh interval)
+- [ ] Persist favorites back to config on change
 - [ ] Color themes (dark/light)
 - [ ] Sort options (by port, name, type)
 - [ ] Multi-select for batch kill
@@ -108,7 +139,7 @@ Other ideas:
 - macOS only (uses lsof)
 - Requires appropriate permissions to kill processes
 - Tree view navigation is basic (no collapse/expand per group)
-- Config file exists but not fully integrated with UI state
+- Favorites are loaded from config but not persisted back on change
 
 ## Build & Run
 
@@ -122,8 +153,9 @@ make run      # Build and run
 
 | Change | File(s) |
 |--------|---------|
-| Add process type | `internal/classifier/classifier.go` |
+| Add/modify domain types | `internal/domain/types.go` |
+| Add process type pattern | `internal/classifier/classifier.go` |
 | Add keybinding | `internal/ui/keys.go`, `internal/ui/model.go` |
 | Change styling | `internal/ui/styles.go` |
 | Modify table layout | `internal/ui/view.go` (calcColumns, renderRow) |
-| Add config option | `internal/config/config.go` |
+| Add config option | `internal/config/config.go`, wire in `ui/model.go` |

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"portkiller/internal/domain"
 )
 
 // ScanPorts executes lsof and returns all listening TCP ports
@@ -111,7 +113,7 @@ func parseLine(line string) *PortInfo {
 		Address:     addr,
 		User:        user,
 		Command:     command,
-		ProcessType: ProcessTypeOther, // Will be classified later
+		ProcessType: domain.ProcessTypeOther, // Will be classified later
 	}
 }
 

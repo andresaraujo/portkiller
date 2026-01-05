@@ -2,18 +2,19 @@ package ui
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"portkiller/internal/classifier"
+	"portkiller/internal/config"
+	"portkiller/internal/domain"
 	"portkiller/internal/manager"
 	"portkiller/internal/scanner"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
-
-const refreshInterval = 2 * time.Second
 
 // View mode for flat vs tree display
 type ViewMode int
@@ -25,11 +26,15 @@ const (
 
 // Model is the main TUI state
 type Model struct {
-	ports         []scanner.PortInfo
-	filtered      []scanner.PortInfo
+	ports         []domain.PortInfo
+	filtered      []domain.PortInfo
 	cursor        int
 	width, height int
 	keys          keyMap
+
+	// Config
+	cfg             config.Config
+	refreshInterval time.Duration
 
 	// Search
 	searchMode  bool
@@ -37,7 +42,7 @@ type Model struct {
 
 	// Kill confirmation
 	confirmKill   bool
-	killTarget    *scanner.PortInfo
+	killTarget    *domain.PortInfo
 	forceKillMode bool
 
 	// View
@@ -60,7 +65,7 @@ type Model struct {
 type TreeGroup struct {
 	PID         int
 	ProcessName string
-	Ports       []scanner.PortInfo
+	Ports       []domain.PortInfo
 	Expanded    bool
 }
 
@@ -69,23 +74,37 @@ type tickMsg time.Time
 
 // scanResultMsg carries scan results
 type scanResultMsg struct {
-	ports []scanner.PortInfo
+	ports []domain.PortInfo
 	err   error
 }
 
-// NewModel creates a new TUI model
-func NewModel() Model {
+// NewModel creates a new TUI model with the given config
+func NewModel(cfg config.Config) Model {
 	ti := textinput.New()
 	ti.Placeholder = "Search ports or processes..."
 	ti.CharLimit = 50
 
+	// Convert config favorites to map
+	favorites := make(map[int]bool)
+	for _, port := range cfg.Favorites {
+		favorites[port] = true
+	}
+
+	// Determine initial view mode from config
+	viewMode := ViewFlat
+	if cfg.UI.DefaultView == "tree" {
+		viewMode = ViewTree
+	}
+
 	return Model{
-		ports:      []scanner.PortInfo{},
-		filtered:   []scanner.PortInfo{},
-		keys:       newKeyMap(),
-		searchInput: ti,
-		favorites:  make(map[int]bool),
-		viewMode:   ViewFlat,
+		ports:           []domain.PortInfo{},
+		filtered:        []domain.PortInfo{},
+		keys:            newKeyMap(),
+		cfg:             cfg,
+		refreshInterval: time.Duration(cfg.RefreshInterval) * time.Second,
+		searchInput:     ti,
+		favorites:       favorites,
+		viewMode:        viewMode,
 	}
 }
 
@@ -111,7 +130,7 @@ func (m Model) scan() tea.Cmd {
 
 // tick returns a tick command for auto-refresh
 func (m Model) tick() tea.Cmd {
-	return tea.Tick(refreshInterval, func(t time.Time) tea.Msg {
+	return tea.Tick(m.refreshInterval, func(t time.Time) tea.Msg {
 		return tickMsg(t)
 	})
 }
@@ -278,8 +297,7 @@ func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.statusMsg = "Kill failed: " + err.Error()
 				m.statusError = true
 			} else {
-				m.statusMsg = "Killed PID " + string(rune('0'+m.killTarget.PID%10))
-				m.statusMsg = "Killed PID " + strings.TrimSpace(strings.Repeat(" ", 0)) + formatPID(m.killTarget.PID)
+				m.statusMsg = "Killed PID " + strconv.Itoa(m.killTarget.PID)
 				m.statusError = false
 			}
 		}
@@ -294,10 +312,6 @@ func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
-}
-
-func formatPID(pid int) string {
-	return strings.TrimLeft(strings.Replace(string(rune(pid)), "", "", -1), "")
 }
 
 func (m *Model) cursorUp() {
@@ -363,17 +377,8 @@ func (m *Model) applyFilter() {
 	}
 }
 
-func (m *Model) matchesFilter(p scanner.PortInfo, query string) bool {
-	portStr := strings.ToLower(string(rune('0' + p.Port%10)))
-	// Better port string conversion
-	portStr = ""
-	for n := p.Port; n > 0; n /= 10 {
-		portStr = string(rune('0'+n%10)) + portStr
-	}
-	if p.Port == 0 {
-		portStr = "0"
-	}
-
+func (m *Model) matchesFilter(p domain.PortInfo, query string) bool {
+	portStr := strconv.Itoa(p.Port)
 	name := strings.ToLower(p.ProcessName)
 	addr := strings.ToLower(p.Address)
 
@@ -392,7 +397,7 @@ func (m *Model) buildTreeGroups() {
 			groups[p.PID] = &TreeGroup{
 				PID:         p.PID,
 				ProcessName: p.ProcessName,
-				Ports:       []scanner.PortInfo{p},
+				Ports:       []domain.PortInfo{p},
 				Expanded:    true,
 			}
 		}
